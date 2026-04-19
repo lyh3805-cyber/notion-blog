@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { ArrowLeft, Calendar, Tag } from 'lucide-react';
 import { getPost, getPostBlocks, getPosts } from '@/lib/notion';
 import NotionBlockRenderer from '@/components/NotionBlockRenderer';
+import ReportButton from '@/components/ReportButton';
 import type { BlockObjectResponse } from '@notionhq/client/build/src/api-endpoints';
 import type { Metadata } from 'next';
 
@@ -87,6 +88,10 @@ export default async function PostPage({ params }: Props) {
 
       <div className="prose prose-gray max-w-none">
         <NotionBlockRenderer blocks={blocks.filter((b): b is BlockObjectResponse => 'type' in b)} />
+      </div>
+
+      <div className="mt-10 flex justify-end border-t border-gray-100 pt-6">
+        <ReportButton postId={post.id} postTitle={post.title} />
       </div>
     </article>
   );

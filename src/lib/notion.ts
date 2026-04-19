@@ -8,6 +8,7 @@ import type {
 export const notion = new Client({ auth: process.env.NOTION_API_KEY });
 
 const DATABASE_ID = process.env.NOTION_DATABASE_ID!;
+const REPORTS_DATABASE_ID = process.env.NOTION_REPORTS_DATABASE_ID!;
 
 export interface Post {
   id: string;
@@ -57,6 +58,94 @@ function extractDate(page: PageObjectResponse, key: string): string {
     return prop.date?.start ?? "";
   }
   return "";
+}
+
+function extractEmail(page: PageObjectResponse, key: string): string {
+  const prop = page.properties[key];
+  if (prop?.type === "email") {
+    return prop.email ?? "";
+  }
+  return "";
+}
+
+export type ReportStatus = "대기중" | "검토중" | "처리완료" | "기각";
+export const REPORT_REASONS = [
+  "스팸",
+  "욕설/혐오표현",
+  "저작권침해",
+  "잘못된정보",
+  "기타",
+] as const;
+
+export interface Report {
+  id: string;
+  postId: string;
+  postTitle: string;
+  reason: string;
+  status: ReportStatus;
+  reporterEmail: string;
+  adminNote: string;
+  reportedAt: string;
+}
+
+export async function createReport(data: {
+  postId: string;
+  postTitle: string;
+  reason: string;
+  reporterEmail?: string;
+}): Promise<void> {
+  await notion.pages.create({
+    parent: { database_id: REPORTS_DATABASE_ID },
+    properties: {
+      Title: {
+        title: [{ text: { content: `신고: ${data.postTitle}` } }],
+      },
+      "Post ID": { rich_text: [{ text: { content: data.postId } }] },
+      "Post Title": { rich_text: [{ text: { content: data.postTitle } }] },
+      Reason: { select: { name: data.reason } },
+      Status: { select: { name: "대기중" } },
+      ...(data.reporterEmail
+        ? { "Reporter Email": { email: data.reporterEmail } }
+        : {}),
+    },
+  });
+}
+
+export async function getReports(): Promise<Report[]> {
+  const response = await notion.databases.query({
+    database_id: REPORTS_DATABASE_ID,
+    sorts: [{ timestamp: "created_time", direction: "descending" }],
+  });
+
+  return (response.results as PageObjectResponse[]).map((page) => ({
+    id: page.id,
+    postId: extractText(page, "Post ID"),
+    postTitle: extractText(page, "Post Title"),
+    reason: extractSelect(page, "Reason"),
+    status: (extractSelect(page, "Status") || "대기중") as ReportStatus,
+    reporterEmail: extractEmail(page, "Reporter Email"),
+    adminNote: extractText(page, "Admin Note"),
+    reportedAt: page.created_time,
+  }));
+}
+
+export async function updateReport(
+  id: string,
+  data: { status: string; adminNote?: string },
+): Promise<void> {
+  await notion.pages.update({
+    page_id: id,
+    properties: {
+      Status: { select: { name: data.status } },
+      ...(data.adminNote !== undefined
+        ? {
+            "Admin Note": {
+              rich_text: [{ text: { content: data.adminNote } }],
+            },
+          }
+        : {}),
+    },
+  });
 }
 
 export async function getPosts(): Promise<Post[]> {
